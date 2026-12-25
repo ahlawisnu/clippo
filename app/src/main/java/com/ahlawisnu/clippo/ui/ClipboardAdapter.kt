@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.PushPin
@@ -47,6 +48,7 @@ fun ClipboardCard(
     onLongClick: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleLock: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val ctx = LocalContext.current
@@ -106,14 +108,23 @@ fun ClipboardCard(
             }
 
             Column(horizontalAlignment = Alignment.End) {
-                IconButton(onClick = onTogglePin) {
-                    Icon(
-                        if (item.pinned) Icons.Filled.PushPin
-                        else Icons.Outlined.PushPin,
-                        contentDescription = "Pin",
-                        tint = if (item.pinned) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row {
+                    IconButton(onClick = onTogglePin) {
+                        Icon(
+                            if (item.pinned) Icons.Filled.PushPin
+                            else Icons.Outlined.PushPin,
+                            contentDescription = "Pin",
+                            tint = if (item.pinned) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = onEdit) {
+                        Icon(
+                            Icons.Filled.Edit,
+                            contentDescription = "Edit",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 IconButton(
                     onClick = {

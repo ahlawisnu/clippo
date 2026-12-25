@@ -102,6 +102,7 @@ fun ClipboardScreen(vm: ClipboardViewModel) {
     val selectedIds = remember { mutableStateListOf<String>() }
     var showMergeDialog by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingItem by remember { mutableStateOf<com.ahlawisnu.clippo.data.model.ClipboardItem?>(null) }
 
     Scaffold(
         topBar = {
@@ -233,6 +234,7 @@ fun ClipboardScreen(vm: ClipboardViewModel) {
                         },
                         onTogglePin = { vm.togglePin(item) },
                         onToggleLock = { vm.toggleLock(item) },
+                        onEdit = { editingItem = item },
                         onDelete = { vm.delete(item) }
                     )
                 }
@@ -249,6 +251,17 @@ fun ClipboardScreen(vm: ClipboardViewModel) {
                     showMergeDialog = false
                     selectionMode = false
                     selectedIds.clear()
+                }
+            )
+        }
+
+        editingItem?.let { item ->
+            EditDialog(
+                item = item,
+                onDismiss = { editingItem = null },
+                onConfirm = { newContent ->
+                    vm.editItem(item, newContent)
+                    editingItem = null
                 }
             )
         }

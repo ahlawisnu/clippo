@@ -58,6 +58,8 @@ class ClipboardViewModel(private val repo: ClipboardRepository) : ViewModel() {
     fun merge(selected: List<ClipboardItem>, separator: String = "\n") =
         launchIO { repo.merge(selected, separator) }
     fun addManual(content: String) = launchIO { repo.addClip(content, "manual") }
+    fun editItem(item: ClipboardItem, newContent: String) =
+        launchIO { repo.editContent(item, newContent) }
 
     private fun launchIO(block: suspend () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) { block() }

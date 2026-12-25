@@ -14,3 +14,7 @@ app/release/
 *.aab
 *.keystore
 !debug.keystore
+
+# Release signing (jangan commit)
+keystore.properties
+*.jks

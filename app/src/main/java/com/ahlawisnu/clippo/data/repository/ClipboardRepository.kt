@@ -33,6 +33,14 @@ class ClipboardRepository(private val dao: ClipboardDao) {
     suspend fun togglePin(item: ClipboardItem) = dao.update(item.copy(pinned = !item.pinned))
     suspend fun toggleLock(item: ClipboardItem) = dao.update(item.copy(locked = !item.locked))
 
+    /** Edit konten clipboard. Akan menolak jika konten kosong. */
+    suspend fun editContent(item: ClipboardItem, newContent: String): Boolean {
+        if (newContent.isBlank()) return false
+        if (newContent == item.content) return true
+        dao.update(item.copy(content = newContent, timestamp = System.currentTimeMillis()))
+        return true
+    }
+
     suspend fun delete(item: ClipboardItem) {
         if (!item.locked) dao.delete(item)
     }

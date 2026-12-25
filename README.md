@@ -2,10 +2,14 @@
 
 Aplikasi Android clipboard manager yang mendukung **Shizuku** dan **Accessibility Service** untuk menangkap clipboard dari semua aplikasi, dengan UI **Material Design 3 (Jetpack Compose)**.
 
+**Package:** `com.ahlawisnu.clippo`
+
 ## ✨ Fitur
 
-- 📋 **Auto-capture** clipboard dari semua aplikasi (Accessibility Service + Monitor Service)
+- 📋 **Auto-capture** clipboard dari semua aplikasi (Accessibility Service + Monitor Service dengan polling)
+- ✏️ **Edit clipboard** — ubah konten clip kapan saja
 - 🪟 **Floating clipboard panel** — daftar clipboard melayang, tap untuk paste langsung
+- ⚡ **Quick Settings Tile** — tombol cepat di panel pintasan Android
 - 🔗 **Merge multi clipboard** — gabungkan beberapa clip dengan separator pilihan
 - 🗑️ **Hapus dengan gestur** & seleksi multiple
 - 📌 **Pin** clipboard (tetap di atas list)
@@ -17,6 +21,10 @@ Aplikasi Android clipboard manager yang mendukung **Shizuku** dan **Accessibilit
 - 🎨 **Material Design 3** dengan Jetpack Compose
 - ⚡ **Shizuku support** untuk operasi system-level
 
+## 📦 Download
+
+Lihat [Releases](https://github.com/ahlawisnu/clippo/releases) untuk APK siap pakai.
+
 ## 🔧 Izin yang dibutuhkan
 
 | Izin | Kegunaan |
@@ -25,21 +33,34 @@ Aplikasi Android clipboard manager yang mendukung **Shizuku** dan **Accessibilit
 | Display over other apps | Floating clipboard panel |
 | Notification (Android 13+) | Foreground service |
 | Shizuku (opsional) | Operasi system-level |
+| Quick Settings Tile | Aktifkan dari Edit panel Quick Settings → drag **Clippo** |
 
 ## 🚀 Build
 
 ```bash
 git clone https://github.com/ahlawisnu/clippo.git
 cd clippo
-./gradlew assembleDebug
+./gradlew assembleDebug      # debug build
+./gradlew assembleRelease    # release build (butuh keystore.properties)
 ```
 
-Buka di Android Studio → Sync Gradle → Run.
+### Release signing
+
+Buat file `keystore.properties` di root project (jangan di-commit):
+
+```properties
+storeFile=../clippo-release.jks
+storePassword=yourpassword
+keyAlias=clippo
+keyPassword=yourpassword
+```
+
+Jika file tidak ada, release build otomatis memakai debug signing (APK tetap bisa di-install).
 
 ## 📁 Struktur
 
 ```
-app/src/main/java/com/example/clipboardmanager/
+app/src/main/java/com/ahlawisnu/clippo/
 ├── App.kt
 ├── data/
 │   ├── model/ClipboardItem.kt
@@ -47,21 +68,34 @@ app/src/main/java/com/example/clipboardmanager/
 │   └── repository/ClipboardRepository.kt
 ├── service/
 │   ├── ClipboardAccessibilityService.kt   # deteksi copy dari app lain
-│   ├── ClipboardMonitorService.kt         # fallback monitoring
+│   ├── ClipboardMonitorService.kt         # fallback monitoring + polling
 │   ├── FloatingClipboardService.kt        # floating panel
-│   └── SyncServerService.kt               # LAN sync server
+│   ├── SyncServerService.kt               # LAN sync server
+│   └── ClippoQuickTileService.kt          # Quick Settings Tile
 ├── shizuku/ShizukuHelper.kt
 ├── ui/
 │   ├── MainActivity.kt
 │   ├── ClipboardViewModel.kt
 │   ├── ClipboardAdapter.kt
 │   ├── MergeDialog.kt
+│   ├── EditDialog.kt
 │   └── theme/Theme.kt
 └── util/
     ├── TimeAgo.kt
     ├── ClipboardHelper.kt
     └── SyncClient.kt
 ```
+
+## 📝 Changelog
+
+### v1.1.0
+- 🐛 **Fix clipboard detection** — perbaikan pada Accessibility Service (event detection lebih robust, debounce, deteksi tombol copy via contentDescription) dan Monitor Service (polling 600ms sebagai fallback)
+- ✨ **Edit clipboard** — dialog untuk mengubah konten clip yang sudah tersimpan
+- ⚡ **Quick Settings Tile** — tombol cepat Clippo di panel pintasan Android
+- 📦 **Release build** — R8 minify + resource shrinking (APK 1.7 MB), signing config, versi 1.1.0
+
+### v1.0.0
+- Rilis awal: auto-capture, floating panel, merge, pin/lock, sync WiFi, anti-duplikat, pencarian, filter, time ago
 
 ## 📄 Lisensi
 
