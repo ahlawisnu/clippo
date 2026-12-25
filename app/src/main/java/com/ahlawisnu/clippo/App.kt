@@ -1,10 +1,10 @@
-package com.example.clipboardmanager
+package com.ahlawisnu.clippo
 
 import android.app.Application
 import android.content.Intent
 import android.os.Build
-import com.example.clipboardmanager.service.ClipboardMonitorService
-import com.example.clipboardmanager.shizuku.ShizukuHelper
+import com.ahlawisnu.clippo.service.ClipboardMonitorService
+import com.ahlawisnu.clippo.shizuku.ShizukuHelper
 
 class App : Application() {
     override fun onCreate() {

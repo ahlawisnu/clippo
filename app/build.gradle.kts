@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.clipboardmanager"
+    namespace = "com.ahlawisnu.clippo"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.example.clipboardmanager"
+        applicationId = "com.ahlawisnu.clippo"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
@@ -39,6 +39,7 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
     implementation("androidx.activity:activity-compose:1.8.2")
 
     implementation(platform("androidx.compose:compose-bom:2024.02.00"))

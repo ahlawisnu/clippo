@@ -1,4 +1,4 @@
-package com.example.clipboardmanager.data.db
+package com.ahlawisnu.clippo.data.db
 
 import androidx.room.TypeConverter
 

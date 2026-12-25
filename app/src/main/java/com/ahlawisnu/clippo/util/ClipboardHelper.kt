@@ -1,4 +1,4 @@
-package com.example.clipboardmanager.util
+package com.ahlawisnu.clippo.util
 
 import android.content.ClipData
 import android.content.ClipboardManager

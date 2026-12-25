@@ -1,4 +1,4 @@
-package com.example.clipboardmanager.service
+package com.ahlawisnu.clippo.service
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,9 +8,9 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import com.example.clipboardmanager.data.db.AppDatabase
-import com.example.clipboardmanager.data.model.ClipboardItem
-import com.example.clipboardmanager.data.repository.ClipboardRepository
+import com.ahlawisnu.clippo.data.db.AppDatabase
+import com.ahlawisnu.clippo.data.model.ClipboardItem
+import com.ahlawisnu.clippo.data.repository.ClipboardRepository
 import com.google.gson.Gson
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.runBlocking

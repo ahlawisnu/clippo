@@ -1,4 +1,4 @@
-package com.example.clipboardmanager.ui.theme
+package com.ahlawisnu.clippo.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme

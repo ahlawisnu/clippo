@@ -1,4 +1,4 @@
-package com.example.clipboardmanager.ui
+package com.ahlawisnu.clippo.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.example.clipboardmanager.data.model.ClipboardItem
+import com.ahlawisnu.clippo.data.model.ClipboardItem
 
 /**
  * Dialog untuk merge beberapa item terpilih.

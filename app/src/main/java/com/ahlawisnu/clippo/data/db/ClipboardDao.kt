@@ -1,4 +1,4 @@
-package com.example.clipboardmanager.data.db
+package com.ahlawisnu.clippo.data.db
 
 import androidx.room.Dao
 import androidx.room.Delete
@@ -6,7 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
-import com.example.clipboardmanager.data.model.ClipboardItem
+import com.ahlawisnu.clippo.data.model.ClipboardItem
 import kotlinx.coroutines.flow.Flow
 
 @Dao

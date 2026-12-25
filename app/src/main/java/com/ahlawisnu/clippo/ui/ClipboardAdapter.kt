@@ -1,4 +1,4 @@
-package com.example.clipboardmanager.ui
+package com.ahlawisnu.clippo.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -27,9 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.clipboardmanager.data.model.ClipboardItem
-import com.example.clipboardmanager.util.ClipboardHelper
-import com.example.clipboardmanager.util.timeAgo
+import com.ahlawisnu.clippo.data.model.ClipboardItem
+import com.ahlawisnu.clippo.util.ClipboardHelper
+import com.ahlawisnu.clippo.util.timeAgo
 
 /**
  * Satu kartu clipboard.

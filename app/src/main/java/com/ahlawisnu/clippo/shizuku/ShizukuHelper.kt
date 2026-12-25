@@ -1,4 +1,4 @@
-package com.example.clipboardmanager.shizuku
+package com.ahlawisnu.clippo.shizuku
 
 import android.content.Context
 import rikka.shizuku.Shizuku

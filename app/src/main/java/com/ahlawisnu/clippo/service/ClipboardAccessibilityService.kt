@@ -1,11 +1,11 @@
-package com.example.clipboardmanager.service
+package com.ahlawisnu.clippo.service
 
 import android.accessibilityservice.AccessibilityService
 import android.content.ClipboardManager
 import android.content.Context
 import android.view.accessibility.AccessibilityEvent
-import com.example.clipboardmanager.data.db.AppDatabase
-import com.example.clipboardmanager.data.repository.ClipboardRepository
+import com.ahlawisnu.clippo.data.db.AppDatabase
+import com.ahlawisnu.clippo.data.repository.ClipboardRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

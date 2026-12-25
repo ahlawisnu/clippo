@@ -1,7 +1,7 @@
-package com.example.clipboardmanager.data.repository
+package com.ahlawisnu.clippo.data.repository
 
-import com.example.clipboardmanager.data.db.ClipboardDao
-import com.example.clipboardmanager.data.model.ClipboardItem
+import com.ahlawisnu.clippo.data.db.ClipboardDao
+import com.ahlawisnu.clippo.data.model.ClipboardItem
 import kotlinx.coroutines.flow.Flow
 
 class ClipboardRepository(private val dao: ClipboardDao) {

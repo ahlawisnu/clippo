@@ -1,9 +1,9 @@
-package com.example.clipboardmanager.ui
+package com.ahlawisnu.clippo.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.clipboardmanager.data.model.ClipboardItem
-import com.example.clipboardmanager.data.repository.ClipboardRepository
+import com.ahlawisnu.clippo.data.model.ClipboardItem
+import com.ahlawisnu.clippo.data.repository.ClipboardRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted

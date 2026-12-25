@@ -1,4 +1,4 @@
-package com.example.clipboardmanager.service
+package com.ahlawisnu.clippo.service
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -42,10 +42,10 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import com.example.clipboardmanager.data.db.AppDatabase
-import com.example.clipboardmanager.data.model.ClipboardItem
-import com.example.clipboardmanager.util.ClipboardHelper
-import com.example.clipboardmanager.util.timeAgo
+import com.ahlawisnu.clippo.data.db.AppDatabase
+import com.ahlawisnu.clippo.data.model.ClipboardItem
+import com.ahlawisnu.clippo.util.ClipboardHelper
+import com.ahlawisnu.clippo.util.timeAgo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

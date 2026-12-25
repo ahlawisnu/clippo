@@ -1,4 +1,4 @@
-package com.example.clipboardmanager.util
+package com.ahlawisnu.clippo.util
 
 import java.util.concurrent.TimeUnit
 

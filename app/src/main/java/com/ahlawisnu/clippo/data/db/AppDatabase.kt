@@ -1,11 +1,11 @@
-package com.example.clipboardmanager.data.db
+package com.ahlawisnu.clippo.data.db
 
 import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
-import com.example.clipboardmanager.data.model.ClipboardItem
+import com.ahlawisnu.clippo.data.model.ClipboardItem
 
 @Database(entities = [ClipboardItem::class], version = 1, exportSchema = false)
 @TypeConverters(Converters::class)

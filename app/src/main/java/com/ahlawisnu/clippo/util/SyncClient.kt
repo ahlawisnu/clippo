@@ -1,6 +1,6 @@
-package com.example.clipboardmanager.util
+package com.ahlawisnu.clippo.util
 
-import com.example.clipboardmanager.data.model.ClipboardItem
+import com.ahlawisnu.clippo.data.model.ClipboardItem
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers

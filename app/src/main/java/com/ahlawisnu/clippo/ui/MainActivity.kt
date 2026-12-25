@@ -1,4 +1,4 @@
-package com.example.clipboardmanager.ui
+package com.ahlawisnu.clippo.ui
 
 import android.Manifest
 import android.content.Intent
@@ -52,12 +52,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.clipboardmanager.data.db.AppDatabase
-import com.example.clipboardmanager.data.repository.ClipboardRepository
-import com.example.clipboardmanager.service.FloatingClipboardService
-import com.example.clipboardmanager.service.SyncServerService
-import com.example.clipboardmanager.ui.theme.ClipboardManagerTheme
-import com.example.clipboardmanager.util.ClipboardHelper
+import com.ahlawisnu.clippo.data.db.AppDatabase
+import com.ahlawisnu.clippo.data.repository.ClipboardRepository
+import com.ahlawisnu.clippo.service.FloatingClipboardService
+import com.ahlawisnu.clippo.service.SyncServerService
+import com.ahlawisnu.clippo.ui.theme.ClipboardManagerTheme
+import com.ahlawisnu.clippo.util.ClipboardHelper
 
 class MainActivity : ComponentActivity() {
 
