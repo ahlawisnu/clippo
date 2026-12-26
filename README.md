@@ -88,6 +88,13 @@ app/src/main/java/com/ahlawisnu/clippo/
 
 ## 📝 Changelog
 
+### v1.3.0
+- 🎈 **Floating bubble** — balon chat mengambang yang bisa di-drag ke tepi layar
+- ⌨️ **Auto-show saat keyboard muncul** — deteksi IME via Accessibility Service
+- 📋 **Tombol Tempel** — set clipboard + `ACTION_PASTE` ke kolom yang fokus
+- 📄 **Tombol Salin** — copy konten ke clipboard saja
+- 🖱️ Tap bubble → buka panel, long-press bubble → tutup
+
 ### v1.2.0
 - 🗑️ **Tombol hapus** di setiap kartu clipboard
 - ✅ **Seleksi manual multi-clip** untuk hapus massal (long-press → pilih → tombol Hapus)
