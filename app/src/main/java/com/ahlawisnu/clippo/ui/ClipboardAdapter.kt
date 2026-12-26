@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -156,16 +157,21 @@ fun ClipboardCard(
                     }
                 }
                 Row {
+                    // Copy content (bukan toggle lock) — terpisah dari Lock button
                     IconButton(
-                        onClick = {
-                            if (item.locked) onToggleLock()
-                            else ClipboardHelper.copyText(ctx, item.content)
-                        }
+                        onClick = { ClipboardHelper.copyText(ctx, item.content) }
                     ) {
                         Icon(
-                            if (item.locked) Icons.Filled.Lock
-                            else Icons.Filled.ContentCopy,
-                            contentDescription = "Lock / Copy",
+                            Icons.Filled.ContentCopy,
+                            contentDescription = "Salin",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    // Lock toggle — terpisah, selalu bisa toggle
+                    IconButton(onClick = onToggleLock) {
+                        Icon(
+                            if (item.locked) Icons.Filled.Lock else Icons.Outlined.Lock,
+                            contentDescription = if (item.locked) "Buka kunci" else "Kunci",
                             tint = if (item.locked) MaterialTheme.colorScheme.error
                             else MaterialTheme.colorScheme.onSurfaceVariant
                         )

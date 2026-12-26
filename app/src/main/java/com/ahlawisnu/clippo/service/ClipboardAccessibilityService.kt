@@ -78,16 +78,29 @@ class ClipboardAccessibilityService : AccessibilityService() {
         Log.i(TAG, "onServiceConnected; polling started")
     }
 
-    /** Polling internal - ini yang membuat deteksi REAL-TIME. */
+    /**
+     * Polling internal - ini yang membuat deteksi REAL-TIME.
+     *
+     * v1.6.0: dipercepat ke 400ms + juga cek keyboard di setiap loop.
+     *         Ini memastikan clipboard yang tersalin di app mana pun cepat ter-capture
+     *         walaupun event accessibility tidak terkirim.
+     */
     private fun startPolling() {
         pollJob?.cancel()
         pollJob = scope.launch {
             while (isActive) {
-                val text = readClipboardText()
-                if (!text.isNullOrBlank() && text != lastContent) {
-                    lastContent = text
-                    Log.d(TAG, "poll captured: ${text.take(40)}")
-                    persistClip(text, "accessibility-poll")
+                try {
+                    // 1. Cek clipboard
+                    val text = readClipboardText()
+                    if (!text.isNullOrBlank() && text != lastContent) {
+                        lastContent = text
+                        Log.d(TAG, "poll captured: ${text.take(40)}")
+                        persistClip(text, "accessibility-poll")
+                    }
+                    // 2. Cek keyboard (fallback bila event tidak terkirim)
+                    checkKeyboard()
+                } catch (t: Throwable) {
+                    Log.w(TAG, "poll loop error: ${t.message}")
                 }
                 delay(POLL_INTERVAL_MS)
             }
@@ -97,8 +110,12 @@ class ClipboardAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
 
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            checkKeyboard()
+        // Cek keyboard di semua event window-related — tidak hanya state change.
+        // Ini penting karena keyboard bisa muncul di dalam window yang sama.
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_FOCUSED -> checkKeyboard()
         }
 
         if (event.packageName?.toString() == packageName) return
@@ -112,7 +129,8 @@ class ClipboardAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_CLICKED,
             AccessibilityEvent.TYPE_VIEW_LONG_CLICKED,
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> true
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_FOCUSED -> true
             else -> false
         }
         if (!shouldCheck) return
@@ -133,11 +151,22 @@ class ClipboardAccessibilityService : AccessibilityService() {
         persistClip(clipText, event.packageName?.toString() ?: "unknown")
     }
 
+    /**
+     * Deteksi keyboard — v1.6.0 pakai 2 indikator:
+     *  1. IME window ada & ukuran > 100px  →  pasti keyboard tampil.
+     *  2. Field teks editable sedang fokus  →  kemungkinan besar keyboard juga tampil.
+     *
+     * Broadcast dikirim hanya saat status BERUBAH (untuk hemat battery).
+     */
     private fun checkKeyboard() {
-        val visible = KeyboardDetector.isKeyboardVisible(this)
+        val imeVisible = KeyboardDetector.isKeyboardVisible(this)
+        val focusedEditable = KeyboardDetector.hasFocusedEditableField(this)
+        // Gabungan: keyboard dianggap tampil jika IME window muncul ATAU field fokus
+        val visible = imeVisible || focusedEditable
+
         if (lastKeyboardVisible == visible) return
         lastKeyboardVisible = visible
-        Log.d(TAG, "keyboard visible=$visible")
+        Log.d(TAG, "keyboard visible=$visible (ime=$imeVisible, focused=$focusedEditable)")
 
         val intent = Intent(ACTION_KEYBOARD_STATE_CHANGE).apply {
             setPackage(packageName)
@@ -160,7 +189,9 @@ class ClipboardAccessibilityService : AccessibilityService() {
     private fun persistClip(text: String, sourceApp: String) {
         scope.launch {
             try {
-                repo.addClip(text, sourceApp)
+                // Pass `this@ClipboardAccessibilityService` sebagai soundContext:
+                // SoundHelper akan bunyi HANYA kalau item benar-benar baru (bukan update anti-duplikat)
+                repo.addClip(text, sourceApp, this@ClipboardAccessibilityService)
             } catch (t: Throwable) {
                 Log.w(TAG, "repo.addClip failed: ${t.message}")
             }
@@ -177,7 +208,7 @@ class ClipboardAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "ClippoA11y"
-        private const val POLL_INTERVAL_MS = 700L
+        private const val POLL_INTERVAL_MS = 400L
 
         const val ACTION_KEYBOARD_STATE_CHANGE = "com.ahlawisnu.clippo.KEYBOARD_STATE_CHANGE"
         const val EXTRA_KEYBOARD_VISIBLE = "keyboard_visible"

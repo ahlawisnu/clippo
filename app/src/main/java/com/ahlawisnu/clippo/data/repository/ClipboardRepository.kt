@@ -1,7 +1,9 @@
 package com.ahlawisnu.clippo.data.repository
 
+import android.content.Context
 import com.ahlawisnu.clippo.data.db.ClipboardDao
 import com.ahlawisnu.clippo.data.model.ClipboardItem
+import com.ahlawisnu.clippo.util.SoundHelper
 import kotlinx.coroutines.flow.Flow
 
 class ClipboardRepository(private val dao: ClipboardDao) {
@@ -11,8 +13,16 @@ class ClipboardRepository(private val dao: ClipboardDao) {
     /**
      * Simpan clip baru dengan anti-duplikat:
      * jika konten sama sudah ada -> perbarui timestamp saja.
+     *
+     * @param soundContext opsional. Kalau di-set dan item BENAR-BENAR baru
+     *                     (bukan update timestamp dari anti-duplikat), akan
+     *                     bunyi notifikasi via SoundHelper.
      */
-    suspend fun addClip(content: String, sourceApp: String = "unknown"): Boolean {
+    suspend fun addClip(
+        content: String,
+        sourceApp: String = "unknown",
+        soundContext: Context? = null
+    ): Boolean {
         if (content.isBlank()) return false
         val existing = dao.findByContent(content)
         return if (existing != null) {
@@ -20,6 +30,10 @@ class ClipboardRepository(private val dao: ClipboardDao) {
             false
         } else {
             dao.insert(ClipboardItem(content = content, sourceApp = sourceApp))
+            // Bunyikan suara hanya kalau benar-benar item baru tersimpan
+            if (soundContext != null) {
+                try { SoundHelper.playSaved(soundContext) } catch (_: Throwable) {}
+            }
             true
         }
     }

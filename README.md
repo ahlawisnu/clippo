@@ -88,6 +88,12 @@ app/src/main/java/com/ahlawisnu/clippo/
 
 ## 📝 Changelog
 
+### v1.6.0
+- 🐛 **Fix tombol Lock** — sebelumnya tombol Lock=Copy (hanya bisa unlock setelah lock). Sekarang dipisah: tombol Copy + tombol Lock terpisah yang selalu bisa di-toggle
+- 🔊 **Suara notifikasi** saat konten benar-benar tersimpan (ToneGenerator + vibrate)
+- ⌨️ **Fix deteksi keyboard** — gabungan IME window + field focus editable; cek di semua event window-related & polling
+- 📥 **Fix clipboard capture real-time** — polling dipercepat 400ms, cek clipboard di semua event (TYPE_VIEW_FOCUSED ditambah, TYPE_WINDOW_CONTENT_CHANGED dipertahankan)
+
 ### v1.5.0
 - 🐛 **Fix tombol Tempel** — capture focused field SEBELUM panel dibuka, jadi paste benar-benar masuk ke kolom target
 - 🐛 **Fix floating panel tidak real-time** — panel sekarang `collectAsState` langsung dari DAO, item baru muncul seketika
