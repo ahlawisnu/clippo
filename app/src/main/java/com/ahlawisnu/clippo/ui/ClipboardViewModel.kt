@@ -54,6 +54,7 @@ class ClipboardViewModel(private val repo: ClipboardRepository) : ViewModel() {
     fun togglePin(item: ClipboardItem) = launchIO { repo.togglePin(item) }
     fun toggleLock(item: ClipboardItem) = launchIO { repo.toggleLock(item) }
     fun delete(item: ClipboardItem) = launchIO { repo.delete(item) }
+    fun deleteByIds(ids: List<String>) = launchIO { repo.deleteByIds(ids) }
     fun clearUnlocked() = launchIO { repo.clearUnlocked() }
     fun merge(selected: List<ClipboardItem>, separator: String = "\n") =
         launchIO { repo.merge(selected, separator) }

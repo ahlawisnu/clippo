@@ -10,8 +10,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,12 +21,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Merge
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,6 +57,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ahlawisnu.clippo.data.db.AppDatabase
+import com.ahlawisnu.clippo.data.model.ClipboardItem
 import com.ahlawisnu.clippo.data.repository.ClipboardRepository
 import com.ahlawisnu.clippo.service.FloatingClipboardService
 import com.ahlawisnu.clippo.service.SyncServerService
@@ -102,7 +107,22 @@ fun ClipboardScreen(vm: ClipboardViewModel) {
     val selectedIds = remember { mutableStateListOf<String>() }
     var showMergeDialog by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
-    var editingItem by remember { mutableStateOf<com.ahlawisnu.clippo.data.model.ClipboardItem?>(null) }
+    var editingItem by remember { mutableStateOf<ClipboardItem?>(null) }
+    var deletingItem by remember { mutableStateOf<ClipboardItem?>(null) }
+    var showBulkDeleteConfirm by remember { mutableStateOf(false) }
+
+    // Item paling baru (hanya menampilkan highlight jika tidak sedang di-search/filter)
+    // Kita pakai timestamp terbesar di antara item yang tampil.
+    val newestId = remember(items) {
+        val list = items
+        if (list.isEmpty()) null
+        else list.maxByOrNull { it.timestamp }?.id
+    }
+
+    // Bisa pilih yang belum locked saja
+    val selectableIds = remember(items) {
+        items.filter { !it.locked }.map { it.id }
+    }
 
     Scaffold(
         topBar = {
@@ -118,11 +138,32 @@ fun ClipboardScreen(vm: ClipboardViewModel) {
                         }
                     },
                     actions = {
+                        // Pilih semua yang bisa dipilih (unlocked)
+                        IconButton(
+                            onClick = {
+                                if (selectedIds.size >= selectableIds.size) {
+                                    selectedIds.clear()
+                                } else {
+                                    selectedIds.clear()
+                                    selectedIds.addAll(selectableIds)
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.SelectAll, "Pilih semua")
+                        }
+                        // Merge butuh >=2
                         IconButton(
                             onClick = { if (selectedIds.size >= 2) showMergeDialog = true },
                             enabled = selectedIds.size >= 2
                         ) {
                             Icon(Icons.Default.Merge, "Merge")
+                        }
+                        // Hapus bulk
+                        IconButton(
+                            onClick = { showBulkDeleteConfirm = true },
+                            enabled = selectedIds.isNotEmpty()
+                        ) {
+                            Icon(Icons.Default.Delete, "Hapus")
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -210,12 +251,15 @@ fun ClipboardScreen(vm: ClipboardViewModel) {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(items, key = { it.id }) { item ->
                     val isSelected = item.id in selectedIds
+                    val isNewest = item.id == newestId && !selectionMode
                     ClipboardCard(
                         item = item,
                         selected = isSelected,
                         selectionMode = selectionMode,
+                        isNewest = isNewest,
                         onClick = {
                             if (selectionMode) {
+                                if (item.locked) return@ClipboardCard
                                 if (isSelected) selectedIds.remove(item.id)
                                 else selectedIds.add(item.id)
                             } else {
@@ -226,8 +270,9 @@ fun ClipboardScreen(vm: ClipboardViewModel) {
                             if (!selectionMode) {
                                 selectionMode = true
                                 selectedIds.clear()
-                                selectedIds.add(item.id)
+                                if (!item.locked) selectedIds.add(item.id)
                             } else {
+                                if (item.locked) return@ClipboardCard
                                 if (isSelected) selectedIds.remove(item.id)
                                 else selectedIds.add(item.id)
                             }
@@ -235,10 +280,69 @@ fun ClipboardScreen(vm: ClipboardViewModel) {
                         onTogglePin = { vm.togglePin(item) },
                         onToggleLock = { vm.toggleLock(item) },
                         onEdit = { editingItem = item },
-                        onDelete = { vm.delete(item) }
+                        onDelete = { deletingItem = item }
                     )
                 }
             }
+        }
+
+        // --- Dialog konfirmasi hapus 1 item ---
+        deletingItem?.let { item ->
+            AlertDialog(
+                onDismissRequest = { deletingItem = null },
+                title = { Text("Hapus clipboard?") },
+                text = {
+                    Text(
+                        text = if (item.content.length > 100)
+                            item.content.take(100) + "\u2026"
+                        else item.content
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        vm.delete(item)
+                        deletingItem = null
+                    }) { Text("Hapus") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deletingItem = null }) { Text("Batal") }
+                }
+            )
+        }
+
+        // --- Dialog konfirmasi hapus bulk ---
+        if (showBulkDeleteConfirm) {
+            val selectedItems = items.filter { it.id in selectedIds }
+            val lockedCount = selectedItems.count { it.locked }
+            val deletableCount = selectedItems.count { !it.locked }
+            AlertDialog(
+                onDismissRequest = { showBulkDeleteConfirm = false },
+                title = { Text("Hapus ${deletableCount} clipboard?") },
+                text = {
+                    Column {
+                        Text("Clip yang dipilih akan dihapus permanen.")
+                        if (lockedCount > 0) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "$lockedCount clip terkunci tidak akan dihapus.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        vm.deleteByIds(selectedIds.toList())
+                        showBulkDeleteConfirm = false
+                        selectionMode = false
+                        selectedIds.clear()
+                    }) { Text("Hapus") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBulkDeleteConfirm = false }) { Text("Batal") }
+                }
+            )
         }
 
         if (showMergeDialog) {

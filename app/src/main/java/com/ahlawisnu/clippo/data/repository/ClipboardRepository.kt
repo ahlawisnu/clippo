@@ -45,6 +45,11 @@ class ClipboardRepository(private val dao: ClipboardDao) {
         if (!item.locked) dao.delete(item)
     }
 
+    /** Hapus banyak item sekaligus. Item locked dilewati (tidak dihapus). */
+    suspend fun deleteByIds(ids: List<String>) {
+        if (ids.isNotEmpty()) dao.deleteByIds(ids)
+    }
+
     suspend fun clearUnlocked() = dao.deleteAllUnlocked()
 
     /**

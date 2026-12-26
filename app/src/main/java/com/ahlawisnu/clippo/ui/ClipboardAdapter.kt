@@ -1,6 +1,7 @@
 package com.ahlawisnu.clippo.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PushPin
@@ -35,8 +37,10 @@ import com.ahlawisnu.clippo.util.timeAgo
 /**
  * Satu kartu clipboard.
  * - Tap biasa       -> copy konten ke clipboard
- * - Long-press      -> masuk mode selection (untuk merge)
+ * - Long-press      -> masuk mode selection (untuk merge / delete massal)
  * - Tap saat select -> toggle check
+ * - Tombol Delete   -> hapus item (locked tidak bernarf kuning -> tetap tampil tapi tidak bisa dihapus)
+ * - isNewest=true   -> highlight clip paling baru
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -44,6 +48,7 @@ fun ClipboardCard(
     item: ClipboardItem,
     selected: Boolean,
     selectionMode: Boolean,
+    isNewest: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onTogglePin: () -> Unit,
@@ -53,21 +58,34 @@ fun ClipboardCard(
 ) {
     val ctx = LocalContext.current
 
+    // Warna container:
+    // selected (dipilih) > newest (terbaru highlight) > pinned > default
+    val containerColor = when {
+        selected -> MaterialTheme.colorScheme.primaryContainer
+        isNewest -> MaterialTheme.colorScheme.tertiaryContainer
+        item.pinned -> MaterialTheme.colorScheme.secondaryContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
+            .then(
+                // Border aksen untuk item terbaru (extra visual cue)
+                if (isNewest && !selected) {
+                    Modifier.border(
+                        width = 1.5.dp,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        shape = MaterialTheme.shapes.medium
+                    )
+                } else Modifier
+            )
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             ),
-        colors = CardDefaults.cardColors(
-            containerColor = when {
-                selected -> MaterialTheme.colorScheme.primaryContainer
-                item.pinned -> MaterialTheme.colorScheme.secondaryContainer
-                else -> MaterialTheme.colorScheme.surfaceVariant
-            }
-        )
+        colors = CardDefaults.cardColors(containerColor = containerColor)
     ) {
         Row(
             Modifier.padding(12.dp),
@@ -76,12 +94,23 @@ fun ClipboardCard(
             if (selectionMode) {
                 Checkbox(
                     checked = selected,
-                    onCheckedChange = { onClick() }
+                    onCheckedChange = { onClick() },
+                    enabled = !item.locked || selected
                 )
                 Spacer(Modifier.width(8.dp))
             }
 
             Column(Modifier.weight(1f)) {
+                if (isNewest) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "TERBARU",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                }
                 Text(
                     text = item.content,
                     maxLines = 3,
@@ -126,19 +155,32 @@ fun ClipboardCard(
                         )
                     }
                 }
-                IconButton(
-                    onClick = {
-                        if (item.locked) onToggleLock()
-                        else ClipboardHelper.copyText(ctx, item.content)
+                Row {
+                    IconButton(
+                        onClick = {
+                            if (item.locked) onToggleLock()
+                            else ClipboardHelper.copyText(ctx, item.content)
+                        }
+                    ) {
+                        Icon(
+                            if (item.locked) Icons.Filled.Lock
+                            else Icons.Filled.ContentCopy,
+                            contentDescription = "Lock / Copy",
+                            tint = if (item.locked) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                ) {
-                    Icon(
-                        if (item.locked) Icons.Filled.Lock
-                        else Icons.Filled.ContentCopy,
-                        contentDescription = "Lock / Copy",
-                        tint = if (item.locked) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    IconButton(
+                        onClick = onDelete,
+                        enabled = !item.locked
+                    ) {
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription = "Hapus",
+                            tint = if (item.locked) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            else MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         }

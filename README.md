@@ -88,6 +88,13 @@ app/src/main/java/com/ahlawisnu/clippo/
 
 ## 📝 Changelog
 
+### v1.2.0
+- 🗑️ **Tombol hapus** di setiap kartu clipboard
+- ✅ **Seleksi manual multi-clip** untuk hapus massal (long-press → pilih → tombol Hapus)
+- 🔘 **Pilih Semua** saat mode seleksi (hanya clip unlocked yang bisa dipilih)
+- 🌟 **Highlight clip terbaru** — warna + border + label "TERBARU"
+- ⚠️ Dialog konfirmasi hapus (single & bulk)
+
 ### v1.1.0
 - 🐛 **Fix clipboard detection** — perbaikan pada Accessibility Service (event detection lebih robust, debounce, deteksi tombol copy via contentDescription) dan Monitor Service (polling 600ms sebagai fallback)
 - ✨ **Edit clipboard** — dialog untuk mengubah konten clip yang sudah tersimpan

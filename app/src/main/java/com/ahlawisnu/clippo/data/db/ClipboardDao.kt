@@ -29,6 +29,9 @@ interface ClipboardDao {
     @Query("DELETE FROM clipboard_items WHERE locked = 0")
     suspend fun deleteAllUnlocked()
 
+    @Query("DELETE FROM clipboard_items WHERE id IN (:ids) AND locked = 0")
+    suspend fun deleteByIds(ids: List<String>)
+
     @Query("SELECT * FROM clipboard_items WHERE locked = 0 ORDER BY timestamp DESC")
     suspend fun getAllUnlocked(): List<ClipboardItem>
 }
