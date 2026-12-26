@@ -47,6 +47,11 @@ class ClipboardAccessibilityService : AccessibilityService() {
 
     private var lastContent: String? = null
     private var lastEventAt: Long = 0L
+
+    /** Expose setter for companion markSelfWritten. */
+    internal fun setLastContentSilently(content: String) {
+        lastContent = content
+    }
     private var lastKeyboardVisible: Boolean? = null
     private var pollJob: Job? = null
 
@@ -180,19 +185,73 @@ class ClipboardAccessibilityService : AccessibilityService() {
         @Volatile
         private var instance: ClipboardAccessibilityService? = null
 
+        /**
+         * Cached node focus terakhir — disimpan SEBELUM user menekan panel floating,
+         * karena begitu overlay panel muncul, field focus akan pindah ke overlay kita.
+         * Node ini dipakai untuk ACTION_PASTE saat user menekan tombol Tempel.
+         */
+        @Volatile
+        private var cachedFocus: AccessibilityNodeInfo? = null
+
+        /**
+         * Konten yang ditulis oleh Clippo sendiri (copy/paste dari floating panel).
+         * Polling akan skip konten ini agar tidak ter-insert ulang ke DB
+         * (mencegah feedback loop / duplikat).
+         */
+        @Volatile
+        private var selfWritten: String? = null
+
+        /** Dipanggil FloatingService sebelum copyText agar polling tidak capture ulang. */
+        fun markSelfWritten(content: String) {
+            selfWritten = content
+            instance?.setLastContentSilently(content)
+        }
+
         fun isRunning(): Boolean = instance != null
 
+        /** Rekam node focus saat ini — panggil sebelum panel floating di-buka. */
+        fun captureFocusedField() {
+            val svc = instance ?: return
+            cachedFocus = try {
+                svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                    ?: svc.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            } catch (t: Throwable) {
+                Log.w(TAG, "captureFocusedField failed: ${t.message}")
+                null
+            }
+        }
+
+        /** Bersihkan cache setelah paste. */
+        fun clearCachedFocus() {
+            cachedFocus = null
+        }
+
+        /**
+         * Paste ke field yang tadi fokus (sebelum panel dibuka).
+         * Pakai cached node kalau ada; fallback ke findFocus biasa.
+         */
         fun performPasteOnFocusedField(): Boolean {
             val svc = instance ?: return false
             return try {
-                val node = svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                    ?: svc.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                    ?: return false
-                if (!node.isEditable) return false
-                node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+                // Utamakan cached focus — field target
+                var node: AccessibilityNodeInfo? = cachedFocus
+                // Cek apakah masih valid & editable
+                if (node == null || !node.isEditable) {
+                    node = svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                        ?: svc.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                }
+                if (node == null || !node.isEditable) {
+                    Log.w(TAG, "performPaste: no editable focused node")
+                    return false
+                }
+                val result = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+                Log.d(TAG, "performPaste result=$result")
+                result
             } catch (t: Throwable) {
                 Log.w(TAG, "performPaste failed: ${t.message}")
                 false
+            } finally {
+                cachedFocus = null
             }
         }
     }

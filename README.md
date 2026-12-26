@@ -88,6 +88,12 @@ app/src/main/java/com/ahlawisnu/clippo/
 
 ## 📝 Changelog
 
+### v1.5.0
+- 🐛 **Fix tombol Tempel** — capture focused field SEBELUM panel dibuka, jadi paste benar-benar masuk ke kolom target
+- 🐛 **Fix floating panel tidak real-time** — panel sekarang `collectAsState` langsung dari DAO, item baru muncul seketika
+- 🔄 Prevent feedback loop: copy dari panel tidak lagi menambah duplikat di DB
+- 📭 Empty state "Belum ada clipboard" saat list kosong
+
 ### v1.4.0
 - 🐛 **Fix clipboard real-time detection** — polling internal di Accessibility Service (tiap 700ms), tidak lagi bergantung pada event copy
 - ⚡ Kini konten yang disalin langsung tersimpan tanpa perlu buka/tutup aplikasi Clippo

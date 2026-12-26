@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,7 +47,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -74,22 +76,16 @@ import com.ahlawisnu.clippo.util.timeAgo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Floating Clipboard - gaya balon chat (bubble) yang mengambang di tepi layar.
  *
- * Perilaku:
- *  - Bubble kecil bulat yang bisa di-DRAG ke posisi mana pun (snap ke tepi terdekat).
- *  - TAP bubble -> membesar jadi panel daftar clipboard.
- *  - TAP item pada panel: tombol "Tempel" -> set clipboard + ACTION_PASTE ke field fokus.
- *  - Tombol "Salin" -> copy saja tanpa paste.
- *  - AUTO-SHOW bubble saat keyboard muncul (deteksi via AccessibilityService).
- *  - Long-press bubble -> tutup service (hide bubble).
- *
- * Fallback jika Accessibility tidak aktif: "Tempel" = copy + toast.
+ * v1.5.0 fixes:
+ *  - TEMPEL sekarang benar-benar paste ke field target (cache focus BEFORE panel opens).
+ *  - Panel list REAL-TIME via collectAsState di Composable (bukan collect di service scope).
+ *  - Prevent feedback loop: saat kita set clipboard, AccessibilityService tidak insert duplikat.
  */
 class FloatingClipboardService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
@@ -105,15 +101,13 @@ class FloatingClipboardService : Service(), LifecycleOwner, SavedStateRegistryOw
     override val savedStateRegistry: SavedStateRegistry
         get() = savedStateRegistryController.savedStateRegistry
 
-    private val itemsState = mutableStateListOf<ClipboardItem>()
-    private var expandedState = mutableStateOf(false)
-    private var bubbleX = mutableStateOf(16)
-    private var bubbleY = mutableStateOf(400)
-    private var panelX = mutableStateOf(16)
-    private var panelY = mutableStateOf(200)
+    private val expandedState = mutableStateOf(false)
+    private val bubbleX = mutableStateOf(16)
+    private val bubbleY = mutableStateOf(400)
+    private val panelX = mutableStateOf(16)
+    private val panelY = mutableStateOf(200)
 
     private var receiver: BroadcastReceiver? = null
-    private var isVisibleFromKeyboard = false
 
     override fun onCreate() {
         super.onCreate()
@@ -125,12 +119,10 @@ class FloatingClipboardService : Service(), LifecycleOwner, SavedStateRegistryOw
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         startForeground(NOTIF_ID, buildNotification())
         addBubbleView()
-        observeClipboard()
         registerKeyboardReceiver()
 
-        // Observe expandedState -> show/hide panel
         scope.launch {
-            androidx.compose.runtime.snapshotFlow { expandedState.value }
+            snapshotFlow { expandedState.value }
                 .collect { expanded ->
                     if (expanded) {
                         if (panelView == null) addPanelView()
@@ -144,25 +136,13 @@ class FloatingClipboardService : Service(), LifecycleOwner, SavedStateRegistryOw
         }
     }
 
-    private fun observeClipboard() {
-        val dao = AppDatabase.get(this).clipboardDao()
-        scope.launch {
-            dao.observeAll().collectLatest { list ->
-                itemsState.clear()
-                itemsState.addAll(list)
-            }
-        }
-    }
-
     private fun registerKeyboardReceiver() {
         val r = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 val visible = intent?.getBooleanExtra(
                     ClipboardAccessibilityService.EXTRA_KEYBOARD_VISIBLE, false
                 ) ?: return
-                isVisibleFromKeyboard = visible
                 if (visible) {
-                    // Auto-show bubble when keyboard appears
                     bubbleView?.visibility = View.VISIBLE
                 } else {
                     // Collapse panel when keyboard hides
@@ -195,23 +175,26 @@ class FloatingClipboardService : Service(), LifecycleOwner, SavedStateRegistryOw
         }
 
         val composeView = ComposeView(this)
-        composeView.apply {
-            setViewTreeLifecycleOwner(this@FloatingClipboardService)
-            setViewTreeSavedStateRegistryOwner(this@FloatingClipboardService)
-            setContent {
-                MaterialTheme {
-                    BubbleContent(
-                        onClick = { expandedState.value = true },
-                        onLongClick = { stopSelf() },
-                        onDrag = { dx, dy ->
-                            bubbleX.value = (bubbleX.value + dx.toInt()).coerceAtLeast(0)
-                            bubbleY.value = (bubbleY.value + dy.toInt()).coerceAtLeast(0)
-                            params.x = bubbleX.value
-                            params.y = bubbleY.value
-                            try { windowManager.updateViewLayout(composeView, params) } catch (_: Throwable) {}
-                        }
-                    )
-                }
+        composeView.setViewTreeLifecycleOwner(this)
+        composeView.setViewTreeSavedStateRegistryOwner(this)
+        composeView.setContent {
+            MaterialTheme {
+                BubbleContent(
+                    onClick = {
+                        // FIX BUG 1: capture focused field SEBELUM panel dibuka.
+                        // Setelah panel overlay muncul, focus pindah ke overlay kita.
+                        ClipboardAccessibilityService.captureFocusedField()
+                        expandedState.value = true
+                    },
+                    onLongClick = { stopSelf() },
+                    onDrag = { dx, dy ->
+                        bubbleX.value = (bubbleX.value + dx.toInt()).coerceAtLeast(0)
+                        bubbleY.value = (bubbleY.value + dy.toInt()).coerceAtLeast(0)
+                        params.x = bubbleX.value
+                        params.y = bubbleY.value
+                        try { windowManager.updateViewLayout(composeView, params) } catch (_: Throwable) {}
+                    }
+                )
             }
         }
         bubbleView = composeView
@@ -233,18 +216,18 @@ class FloatingClipboardService : Service(), LifecycleOwner, SavedStateRegistryOw
             y = panelY.value
         }
 
-        val composeView = ComposeView(this).apply {
-            setViewTreeLifecycleOwner(this@FloatingClipboardService)
-            setViewTreeSavedStateRegistryOwner(this@FloatingClipboardService)
-            setContent {
-                MaterialTheme {
-                    PanelContent(
-                        items = itemsState,
-                        onPaste = { item -> doPaste(item) },
-                        onCopy = { item -> doCopy(item) },
-                        onClose = { expandedState.value = false }
-                    )
-                }
+        // Possibility keys: reference past id -> re-make panel view
+        val composeView = ComposeView(this)
+        composeView.setViewTreeLifecycleOwner(this)
+        composeView.setViewTreeSavedStateRegistryOwner(this)
+        composeView.setContent {
+            MaterialTheme {
+                PanelContent(
+                    dao = AppDatabase.get(this@FloatingClipboardService).clipboardDao(),
+                    onPaste = { item -> doPaste(item) },
+                    onCopy = { item -> doCopy(item) },
+                    onClose = { expandedState.value = false }
+                )
             }
         }
         panelView = composeView
@@ -253,20 +236,25 @@ class FloatingClipboardService : Service(), LifecycleOwner, SavedStateRegistryOw
 
     private fun doPaste(item: ClipboardItem) {
         val ctx = applicationContext
+        // Tell AccessibilityService to skip this content in polling dedup
+        ClipboardAccessibilityService.markSelfWritten(item.content)
         ClipboardHelper.copyText(ctx, item.content)
-        // Beri kesempatan Android update clipboard sebelum ACTION_PASTE.
         scope.launch {
             delay(120)
             val pasted = ClipboardAccessibilityService.performPasteOnFocusedField()
             if (!pasted) {
-                Toast.makeText(ctx, "Sudah tersalin - tekan lama kolom untuk tempel",
-                    Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    ctx,
+                    "Sudah tersalin - tekan lama kolom untuk tempel",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
             expandedState.value = false
         }
     }
 
     private fun doCopy(item: ClipboardItem) {
+        ClipboardAccessibilityService.markSelfWritten(item.content)
         ClipboardHelper.copyText(applicationContext, item.content)
         Toast.makeText(applicationContext, "Clipboard disalin", Toast.LENGTH_SHORT).show()
         expandedState.value = false
@@ -299,82 +287,100 @@ class FloatingClipboardService : Service(), LifecycleOwner, SavedStateRegistryOw
             .build()
     }
 
-    // ------------ Composable UI ------------
-
-    @Composable
-    private fun BubbleContent(
-        onClick: () -> Unit,
-        onLongClick: () -> Unit,
-        onDrag: (Float, Float) -> Unit
-    ) {
-        // Bubble dengan drag handler. Gesture detector manual + combined long-press.
-        var dragged = false
-        Box(
-            Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
-                .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragStart = { dragged = false },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            dragged = true
-                            onDrag(dragAmount.x, dragAmount.y)
-                        },
-                        onDragEnd = { if (dragged) dragged = false }
-                    )
-                }
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { if (!dragged) onClick() },
-                        onLongPress = { onLongClick() }
-                    )
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.ContentPaste,
-                contentDescription = "Clippo",
-                tint = Color.White,
-                modifier = Modifier.size(28.dp)
-            )
-        }
+    companion object {
+        private const val NOTIF_ID = 1002
+        private const val TAG = "ClippoFloating"
     }
+}
 
-    @Composable
-    private fun PanelContent(
-        items: List<ClipboardItem>,
-        onPaste: (ClipboardItem) -> Unit,
-        onCopy: (ClipboardItem) -> Unit,
-        onClose: () -> Unit
+// ------------ Composable UI ------------
+
+@Composable
+private fun BubbleContent(
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onDrag: (Float, Float) -> Unit
+) {
+    var dragged = false
+    Box(
+        Modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary)
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { dragged = false },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        dragged = true
+                        onDrag(dragAmount.x, dragAmount.y)
+                    },
+                    onDragEnd = { if (dragged) dragged = false }
+                )
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { if (!dragged) onClick() },
+                    onLongPress = { onLongClick() }
+                )
+            },
+        contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            tonalElevation = 6.dp,
-            color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                // Header
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Clipboard",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Filled.Close, contentDescription = "Tutup")
-                    }
-                }
+        Icon(
+            imageVector = Icons.Filled.ContentPaste,
+            contentDescription = "Clippo",
+            tint = Color.White,
+            modifier = Modifier.size(28.dp)
+        )
+    }
+}
 
-                // Daftar item
+/**
+ * FIX BUG 2: collect flow DAO langsung di Composable lewat collectAsState.
+ * Ini membuat panel REAL-TIME update — item baru dari AccessibilityService
+ * langsung muncul tanpa perlu tutup-buka panel atau buka aplikasi.
+ */
+@Composable
+private fun PanelContent(
+    dao: com.ahlawisnu.clippo.data.db.ClipboardDao,
+    onPaste: (ClipboardItem) -> Unit,
+    onCopy: (ClipboardItem) -> Unit,
+    onClose: () -> Unit
+) {
+    val items: List<ClipboardItem> by dao.observeAll().collectAsState(initial = emptyList())
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        tonalElevation = 6.dp,
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Clipboard",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Filled.Close, contentDescription = "Tutup")
+                }
+            }
+
+            if (items.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        "Belum ada clipboard",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            } else {
                 LazyColumn(
                     Modifier
                         .fillMaxWidth()
@@ -392,79 +398,68 @@ class FloatingClipboardService : Service(), LifecycleOwner, SavedStateRegistryOw
             }
         }
     }
+}
 
-    @Composable
-    private fun FloatingItemCard(
-        item: ClipboardItem,
-        onPaste: () -> Unit,
-        onCopy: () -> Unit
+@Composable
+private fun FloatingItemCard(
+    item: ClipboardItem,
+    onPaste: () -> Unit,
+    onCopy: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
     ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                text = item.content,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium
             )
-        ) {
-            Column(Modifier.padding(12.dp)) {
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = item.content,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium
+                    timeAgo(item.timestamp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        timeAgo(item.timestamp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (item.pinned) Text("  \uD83D\uDCCC")
-                    if (item.locked) Text("  \uD83D\uDD12")
-                    Spacer(Modifier.weight(1f))
+                if (item.pinned) Text("  \uD83D\uDCCC")
+                if (item.locked) Text("  \uD83D\uDD12")
+                Spacer(Modifier.weight(1f))
 
-                    // Tombol Salin (copy)
-                    Button(
-                        onClick = onCopy,
-                        modifier = Modifier.height(34.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            horizontal = 10.dp, vertical = 0.dp
-                        )
-                    ) {
-                        Icon(
-                            Icons.Filled.ContentCopy,
-                            contentDescription = "Salin",
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Salin", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    // Tombol Tempel (paste ke field aktif)
-                    Button(
-                        onClick = onPaste,
-                        modifier = Modifier.height(34.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            horizontal = 10.dp, vertical = 0.dp
-                        )
-                    ) {
-                        Icon(
-                            Icons.Filled.ContentPaste,
-                            contentDescription = "Tempel",
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Tempel", style = MaterialTheme.typography.labelSmall)
-                    }
+                Button(
+                    onClick = onCopy,
+                    modifier = Modifier.height(34.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.ContentCopy,
+                        contentDescription = "Salin",
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Salin", style = MaterialTheme.typography.labelSmall)
+                }
+                Spacer(Modifier.width(6.dp))
+                Button(
+                    onClick = onPaste,
+                    modifier = Modifier.height(34.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.ContentPaste,
+                        contentDescription = "Tempel",
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Tempel", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
-    }
-
-    companion object {
-        private const val NOTIF_ID = 1002
-        private const val TAG = "ClippoFloating"
     }
 }
