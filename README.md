@@ -88,6 +88,11 @@ app/src/main/java/com/ahlawisnu/clippo/
 
 ## 📝 Changelog
 
+### v1.4.0
+- 🐛 **Fix clipboard real-time detection** — polling internal di Accessibility Service (tiap 700ms), tidak lagi bergantung pada event copy
+- ⚡ Kini konten yang disalin langsung tersimpan tanpa perlu buka/tutup aplikasi Clippo
+- 🔄 Dedup tetap aktif (anti-duplikat) — berdasarkan konten
+
 ### v1.3.0
 - 🎈 **Floating bubble** — balon chat mengambang yang bisa di-drag ke tepi layar
 - ⌨️ **Auto-show saat keyboard muncul** — deteksi IME via Accessibility Service

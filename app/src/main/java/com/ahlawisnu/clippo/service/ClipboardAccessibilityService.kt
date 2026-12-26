@@ -6,7 +6,6 @@ import android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTER
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -15,13 +14,30 @@ import com.ahlawisnu.clippo.data.repository.ClipboardRepository
 import com.ahlawisnu.clippo.util.KeyboardDetector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Accessibility Service - mendeteksi copy dari sembarang app,
- * plus deteksi keyboard muncul/hilang untuk auto-show floating bubble,
- * dan eksekusi ACTION_PASTE untuk fitur tombol Tempel.
+ * Accessibility Service - mendeteksi copy dari sembarang app secara REAL-TIME.
+ *
+ * Kenapa sebelumnya tidak real-time:
+ *  - Hanya bereaksi pada event (event-driven). Kadang event copy tidak terkirim
+ *    atau terlewat karena debounce.
+ *  - Android 10+: hanya app dengan window visible atau default IME yang boleh
+ *    membaca clipboard lewat ClipboardManager.getPrimaryClip(). Foreground Service
+ *    biasa TIDAK dianggap foreground untuk keperluan ini.
+ *  - AccessibilityService adalah salah satu dari sedikit komponen yang
+ *    DIIZINKAN membaca clipboard kapan saja (BackgroundClipboardAccess).
+ *
+ * Perbaikan v1.4.0:
+ *  - Tambah POLLING LOOP internal di AccessibilityService (tiap 700ms).
+ *    Karena AccessibilityService selalu boleh baca clipboard, ini membuat
+ *    deteksi menjadi REAL-TIME, tidak bergantung pada event copy.
+ *  - Event-driven tetap dipertahankan sebagai fast-path (respons < 100ms).
+ *  - Dedup berdasarkan content (lastContent) agar tidak spam insert.
  */
 class ClipboardAccessibilityService : AccessibilityService() {
 
@@ -32,6 +48,7 @@ class ClipboardAccessibilityService : AccessibilityService() {
     private var lastContent: String? = null
     private var lastEventAt: Long = 0L
     private var lastKeyboardVisible: Boolean? = null
+    private var pollJob: Job? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -48,23 +65,39 @@ class ClipboardAccessibilityService : AccessibilityService() {
         }
         instance = this
 
-        // Cek awal keyboard
+        // Ambil clipboard saat ini sebagai baseline agar tidak menimbulkan duplikat
+        lastContent = readClipboardText()
+
         checkKeyboard()
-        Log.i(TAG, "onServiceConnected; can retrieve clipboard")
+        startPolling()
+        Log.i(TAG, "onServiceConnected; polling started")
+    }
+
+    /** Polling internal - ini yang membuat deteksi REAL-TIME. */
+    private fun startPolling() {
+        pollJob?.cancel()
+        pollJob = scope.launch {
+            while (isActive) {
+                val text = readClipboardText()
+                if (!text.isNullOrBlank() && text != lastContent) {
+                    lastContent = text
+                    Log.d(TAG, "poll captured: ${text.take(40)}")
+                    persistClip(text, "accessibility-poll")
+                }
+                delay(POLL_INTERVAL_MS)
+            }
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
 
-        // Deteksi keyboard pada event window state change (paling relevan)
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             checkKeyboard()
         }
 
-        // Skip event dari package sendiri
         if (event.packageName?.toString() == packageName) return
 
-        // Debounce ketat
         val now = System.currentTimeMillis()
         if (now - lastEventAt < 120) return
         lastEventAt = now
@@ -87,7 +120,12 @@ class ClipboardAccessibilityService : AccessibilityService() {
             if (!looksLikeCopy) return
         }
 
-        readClipboardSafely(event.packageName?.toString() ?: "unknown")
+        val clipText = readClipboardText() ?: return
+        if (clipText.isBlank()) return
+        if (clipText == lastContent) return
+        lastContent = clipText
+        Log.d(TAG, "event captured from ${event.packageName}: ${clipText.take(40)}")
+        persistClip(clipText, event.packageName?.toString() ?: "unknown")
     }
 
     private fun checkKeyboard() {
@@ -103,25 +141,21 @@ class ClipboardAccessibilityService : AccessibilityService() {
         sendBroadcast(intent)
     }
 
-    private fun readClipboardSafely(sourcePackage: String) {
-        val text = try {
-            val clip = cm.primaryClip ?: return
-            if (clip.itemCount == 0) return
-            val item = clip.getItemAt(0)
-            item.coerceToText(this)?.toString()
+    private fun readClipboardText(): String? {
+        return try {
+            val clip = cm.primaryClip ?: return null
+            if (clip.itemCount == 0) return null
+            clip.getItemAt(0)?.coerceToText(this)?.toString()
         } catch (t: Throwable) {
             Log.w(TAG, "readClipboard failed: ${t.message}")
             null
         }
+    }
 
-        if (text.isNullOrBlank()) return
-        if (text == lastContent) return
-
-        lastContent = text
-        Log.d(TAG, "captured from $sourcePackage: ${text.take(40)}")
+    private fun persistClip(text: String, sourceApp: String) {
         scope.launch {
             try {
-                repo.addClip(text, sourcePackage)
+                repo.addClip(text, sourceApp)
             } catch (t: Throwable) {
                 Log.w(TAG, "repo.addClip failed: ${t.message}")
             }
@@ -131,28 +165,23 @@ class ClipboardAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        pollJob?.cancel()
         if (instance === this) instance = null
         super.onDestroy()
     }
 
     companion object {
         private const val TAG = "ClippoA11y"
+        private const val POLL_INTERVAL_MS = 700L
 
         const val ACTION_KEYBOARD_STATE_CHANGE = "com.ahlawisnu.clippo.KEYBOARD_STATE_CHANGE"
         const val EXTRA_KEYBOARD_VISIBLE = "keyboard_visible"
 
-        /** Referensi ke instance aktif agar bisa dipanggil dari luar (mis. FloatingService). */
         @Volatile
         private var instance: ClipboardAccessibilityService? = null
 
         fun isRunning(): Boolean = instance != null
 
-        /**
-         * Lakukan ACTION_PASTE pada field yang sedang fokus.
-         * Dipakai oleh tombol "Tempel" di floating clipboard.
-         *
-         * @return true jika paste berhasil dijalankan.
-         */
         fun performPasteOnFocusedField(): Boolean {
             val svc = instance ?: return false
             return try {
